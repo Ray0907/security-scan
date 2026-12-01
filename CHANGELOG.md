@@ -15,6 +15,15 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Yarn records are `inconclusive` when `.env.yarn` exists or `.yarnrc.yml` mentions
   `injectEnvironmentFiles` or `.env`, because injected variables such as `NODE_OPTIONS` can run
   repository code.
+- A repository `.cargo/audit.toml` ignore list or `osv-scanner.toml` override no longer hides
+  findings. `cargo audit` gets an absolute `--file` and runs from the home directory, and OSV
+  commands pass `--config` with the null device. Plans now contain an absolute `Cargo.lock` path.
+- A repository `trivy.yaml`, `.trivyignore`, or `zizmor.yml` no longer hides findings: Trivy runs
+  with `--config= --ignorefile= --secret-config=` (effective on Trivy 0.75.0 or later) and zizmor
+  with `--no-config`.
+- Scanners and version probes run with `COREPACK_ENABLE_NETWORK=0`, `COREPACK_ENV_FILE=0`, and
+  `GOTOOLCHAIN=local`, so a version probe no longer downloads pnpm or Yarn and `go.mod` cannot
+  switch the Go toolchain. A scan that needed such a download is now `failed`.
 - Tool version probes run in the home directory instead of the system temporary directory, which
   is shared between users on Linux.
 

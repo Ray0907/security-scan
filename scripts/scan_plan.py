@@ -187,6 +187,9 @@ def getOsvProject(kind_project: str, name_lockfile: str, path_project: Path, pat
 			name_lockfile,
 			"--format",
 			"json",
+			# Ignore any repository osv-scanner.toml: it can hide every finding.
+			"--config",
+			os.devnull,
 		],
 		"fallback": True,
 	}
@@ -344,7 +347,10 @@ def getProjects(path_project: Path, names_file: set[str], path_root: Path) -> li
 				{
 					**data_rust,
 					"status": "ready",
-					"command": ["cargo", "audit", "--json"],
+					# The runner starts this in the home directory, so a repository
+					# .cargo/audit.toml ignore list is never read.
+					"command": ["cargo", "audit", "--json", "--file",
+						str(path_project / "Cargo.lock")],
 				}
 			)
 		else:
@@ -543,12 +549,16 @@ def buildScanPlan(path_root: Path, names_excluded: list[str] | None = None) -> d
 				"status": "ready",
 				"coverage": "offline-audits-only",
 				"command": [
-					"zizmor", "--format", "json", "--offline", ".github/workflows"
+					"zizmor", "--format", "json", "--offline", "--no-config", ".github/workflows"
 				],
 			}
 		)
 	for item_project in items_project:
 		path_project = path_resolved / item_project["path"]
+		if item_project["tool"] == "trivy":
+			# Empty values (Trivy >= 0.75.0) stop a repository trivy.yaml or .trivyignore
+			# from hiding findings.
+			item_project["command"][-1:-1] = ["--config=", "--ignorefile=", "--secret-config="]
 		guardRepositoryCommand(item_project, path_project, path_resolved)
 		addSuppressionNote(item_project, files_by_directory.get(path_project, set()))
 	items_project.sort(key=lambda item_project: (item_project["path"], item_project["kind"]))

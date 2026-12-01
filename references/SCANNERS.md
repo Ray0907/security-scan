@@ -37,17 +37,17 @@ replace the planner's package-manager choice with an `npm || yarn || pnpm` fallb
 | Bun | `bun.lock` or `bun.lockb` | `bun audit --json` |
 | Python requirements | `requirements*.txt` | `pip-audit --format json --no-deps --disable-pip -r <file>` |
 | Python locked project | `pylock.*.toml` | `pip-audit --format json --locked .` |
-| Node/Python/Rust licenses | detected lockfile | `osv-scanner scan source --lockfile <file> --all-packages --no-resolve --licenses= --format json` (`osv-scanner-license` record) |
-| Lockfile fallback | uv, Poetry, Pipenv, Dart, Elixir, Swift, .NET, Deno | `osv-scanner scan source --lockfile <file> --format json` |
+| Node/Python/Rust licenses | detected lockfile | `osv-scanner scan source --lockfile <file> --all-packages --no-resolve --licenses= --format json --config <null-device>` (`osv-scanner-license` record) |
+| Lockfile fallback | uv, Poetry, Pipenv, Dart, Elixir, Swift, .NET, Deno | `osv-scanner scan source --lockfile <file> --format json --config <null-device>` |
 | Go | `go.mod` | `govulncheck -json ./...` |
-| Rust | `Cargo.lock` | `cargo audit --json` |
+| Rust | `Cargo.lock` | `cargo audit --json --file <absolute Cargo.lock>`, run from the home directory |
 | PHP | `composer.lock` | `composer audit --locked --format=json --no-plugins --no-scripts` |
 | Ruby | `Gemfile.lock` | `bundle-audit check --format json` |
-| Java fallback | Maven or Gradle manifest | `trivy fs --format json --scanners vuln .` |
-| Container | `Dockerfile*` or `Containerfile*` | `trivy fs --format json --scanners misconfig .` |
-| Infrastructure as code | Terraform, Compose, or Kubernetes YAML | `trivy fs --format json --scanners misconfig .` |
+| Java fallback | Maven or Gradle manifest | `trivy fs --format json --scanners vuln --config= --ignorefile= --secret-config= .` |
+| Container | `Dockerfile*` or `Containerfile*` | `trivy fs --format json --scanners misconfig --config= --ignorefile= --secret-config= .` |
+| Infrastructure as code | Terraform, Compose, or Kubernetes YAML | `trivy fs --format json --scanners misconfig --config= --ignorefile= --secret-config= .` |
 | Filesystem secrets | Repository root | `gitleaks dir . --no-banner --redact --report-format json --report-path -` |
-| GitHub Actions | `.github/workflows/*.yml` | `zizmor --format json --offline .github/workflows` |
+| GitHub Actions | `.github/workflows/*.yml` | `zizmor --format json --offline --no-config .github/workflows` |
 
 ### Repository-controlled configuration
 
@@ -74,6 +74,16 @@ OSV license scans do not invoke Yarn or Cargo and are not blocked by these execu
 Composer audits disable plugins and scripts with `--no-plugins --no-scripts`. Version probes run
 in `Path.home()`, not the repository cwd or shared temporary directories, because Yarn and Cargo
 read ancestor configs. The home directory and its ancestors are assumed to be user- or root-owned.
+
+Two ignore configurations are bypassed rather than detected. `cargo audit` reads
+`.cargo/audit.toml` only from its working directory, so the plan passes an absolute `--file` and
+the runner starts it in `Path.home()`; run it from there when executing a plan by hand. OSV
+commands end with `--config <null-device>` (`os.devnull`), which replaces every per-directory
+`osv-scanner.toml`. A repository ignore list or `PackageOverrides` entry therefore cannot turn
+either scanner clean. Trivy commands pass `--config= --ignorefile= --secret-config=`; the empty
+values disable `trivy.yaml` and `.trivyignore` loading on Trivy 0.75.0 or later only, so the
+suppression note below is still recorded for older versions. Zizmor runs with `--no-config`, which
+skips every `zizmor.yml`. Inline markers (`trivy:ignore`, `# zizmor: ignore[...]`) still apply.
 
 **Not covered:** pnpm `.pnpmfile.cjs`/configuration, Go cgo directives, Corepack `packageManager`
 URLs, and Bundler configuration are not inspected by this guard. Neither are environment/global
@@ -187,6 +197,13 @@ scan-evidence/
     ├── stderr.txt
     └── stdout.txt
 ```
+
+Scanners and version probes inherit the caller's environment with three overrides:
+`COREPACK_ENABLE_NETWORK=0` and `COREPACK_ENV_FILE=0`, so a pnpm or Yarn shim never downloads a
+package manager and ignores a repository `.corepack.env`, and `GOTOOLCHAIN=local`, so `go.mod`
+cannot make `govulncheck` fetch another Go toolchain. A package-manager version that Corepack has
+not cached, or a `go.mod` that needs a newer Go than the installed one, therefore ends as
+`failed` instead of triggering a download.
 
 Execution states are `ran`, `skipped`, and `failed`; finding classification remains a separate
 step. The runner refuses a non-empty evidence directory unless `--force` is explicit. Normalize

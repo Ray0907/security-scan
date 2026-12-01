@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -413,7 +414,8 @@ class ScanPlanWorkspaceTest(ScanPlanTestBase):
 		project_container = self.getProject(plan_scan, "container")
 
 		self.assertEqual(
-			["trivy", "fs", "--format", "json", "--scanners", "misconfig", "."],
+			["trivy", "fs", "--format", "json", "--scanners", "misconfig",
+				"--config=", "--ignorefile=", "--secret-config=", "."],
 			project_container["command"],
 		)
 		self.assertEqual("misconfiguration-only", project_container["coverage"])
@@ -443,7 +445,8 @@ class ScanPlanWorkspaceTest(ScanPlanTestBase):
 			self.assertEqual("osv-scanner-license", item["tool"])
 			self.assertEqual("ready", item["status"])
 			self.assertEqual(["osv-scanner", "scan", "source", "--lockfile"], item["command"][:4])
-			self.assertEqual(["--all-packages", "--no-resolve", "--licenses=", "--format", "json"],
+			self.assertEqual(["--all-packages", "--no-resolve", "--licenses=", "--format", "json",
+				"--config", os.devnull],
 				item["command"][5:])
 		self.assertEqual([], validateDocument(buildScanPlan(self.path_root),
 			loadSchema(Path(__file__).parents[1] / "schema" / "scan-plan.schema.json")))

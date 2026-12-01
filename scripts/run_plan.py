@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -50,11 +51,22 @@ def getGitMetadata(path_root: Path) -> dict:
 	}
 
 
+def getScanEnvironment() -> dict:
+	"""Stop the scanned repository from making a scanner download another tool version."""
+	return {
+		**os.environ,
+		"COREPACK_ENABLE_NETWORK": "0",  # no pnpm/yarn download on a version probe or audit
+		"COREPACK_ENV_FILE": "0",  # ignore a repository .corepack.env
+		"GOTOOLCHAIN": "local",  # go.mod cannot switch the Go toolchain
+	}
+
+
 def getToolVersion(command_version: list[str]) -> str | None:
 	try:
 		result_version = subprocess.run(
 			command_version,
 			cwd=Path.home(),
+			env=getScanEnvironment(),
 			capture_output=True,
 			text=True,
 			timeout=30,
@@ -128,7 +140,9 @@ def prepareRecord(
 	return {
 		"plan_index": index_plan,
 		"item_plan": item_plan,
-		"path_cwd": path_root if item_plan["path"] == "." else path_root / item_plan["path"],
+		# cargo-audit reads ./.cargo/audit.toml; the plan passes an absolute --file instead.
+		"path_cwd": Path.home() if name_tool == "cargo-audit"
+			else path_root if item_plan["path"] == "." else path_root / item_plan["path"],
 		"path_record": path_record,
 		"name_tool": name_tool,
 		"command_scan": command_scan,
@@ -144,6 +158,7 @@ def executeScan(command_scan: list[str], path_cwd: Path, timeout_seconds: int) -
 		result_scan = subprocess.run(
 			command_scan,
 			cwd=path_cwd,
+			env=getScanEnvironment(),
 			capture_output=True,
 			text=True,
 			timeout=timeout_seconds,

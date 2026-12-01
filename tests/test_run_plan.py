@@ -9,7 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.normalize_findings import normalizeEvidence
-from scripts.run_plan import getGitMetadata, getToolVersion, parseArguments, runPlan
+from scripts.run_plan import (getGitMetadata, getScanEnvironment, getToolVersion, parseArguments,
+	runPlan)
 from scripts.validate_report import loadSchema, validateDocument
 
 
@@ -165,9 +166,14 @@ class RunPlanTest(unittest.TestCase):
 		run_mock.return_value = subprocess.CompletedProcess([], 0, stdout="cargo-audit 0.22\n", stderr="")
 		self.assertEqual("cargo-audit 0.22", getToolVersion(["cargo", "audit", "--version"]))
 		run_mock.assert_called_once_with(
-			["cargo", "audit", "--version"], cwd=Path.home(),
+			["cargo", "audit", "--version"], cwd=Path.home(), env=getScanEnvironment(),
 			capture_output=True, text=True, timeout=30, check=False,
 		)
+
+	def testScanEnvironmentBlocksDownloadsChosenByTheRepository(self):
+		with patch.dict("os.environ", {"PATH": "/bin", "GOTOOLCHAIN": "auto"}, clear=True):
+			self.assertEqual({"PATH": "/bin", "GOTOOLCHAIN": "local",
+				"COREPACK_ENABLE_NETWORK": "0", "COREPACK_ENV_FILE": "0"}, getScanEnvironment())
 
 	@patch("scripts.run_plan.getGitMetadata", return_value={"commit": None, "branch": None, "dirty": None})
 	@patch("scripts.run_plan.getToolVersion", return_value="cargo-audit 0.22")
@@ -187,6 +193,23 @@ class RunPlanTest(unittest.TestCase):
 			[(( ["cargo", "audit", "--version"],), {}), ((["npm", "--version"],), {})],
 			[(call.args, call.kwargs) for call in version_mock.call_args_list],
 		)
+
+	@patch("scripts.run_plan.getGitMetadata", return_value={"commit": None, "branch": None, "dirty": None})
+	@patch("scripts.run_plan.getToolVersion", return_value="cargo-audit 0.22")
+	@patch("scripts.run_plan.shutil.which", return_value="/usr/bin/cargo")
+	@patch("scripts.run_plan.subprocess.run")
+	def testCargoAuditRunsOutsideProject(self, run_mock, _which, _version, _git):
+		self.writePlan([self.project("rust", "cargo-audit"), self.project()])
+		run_mock.return_value = subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
+
+		runPlan(self.path_plan, self.path_out, quiet=True)
+
+		records = self.readRun()["records"]
+		self.assertEqual(str(Path.home()), records[0]["cwd"])
+		self.assertNotEqual(str(Path.home()), records[1]["cwd"])
+		self.assertEqual(Path.home(), run_mock.call_args_list[0].kwargs["cwd"])
+		for call in run_mock.call_args_list:
+			self.assertEqual(getScanEnvironment(), call.kwargs["env"])
 
 	@patch("scripts.run_plan.subprocess.run")
 	def testReadsGitMetadata(self, run_mock):

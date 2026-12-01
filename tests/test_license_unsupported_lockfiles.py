@@ -1,3 +1,5 @@
+import os
+
 from scan_plan_base import ScanPlanTestBase
 from scripts.license_records import normalizeLicenseRecord
 from scripts.scan_plan import buildScanPlan
@@ -41,7 +43,8 @@ class LicensePlannerRegressionTests(ScanPlanTestBase):
 				self.assertEqual("osv-scanner-license", item["tool"])
 				self.assertEqual("ready", item["status"])
 				self.assertEqual(["osv-scanner", "scan", "source", "--lockfile", lockfile,
-					"--all-packages", "--no-resolve", "--licenses=", "--format", "json"], item["command"])
+					"--all-packages", "--no-resolve", "--licenses=", "--format", "json",
+					"--config", os.devnull], item["command"])
 
 	def testNormalizerStillRejectsUnsupportedLicenseLockfiles(self):
 		self.writeFile("uv.lock")

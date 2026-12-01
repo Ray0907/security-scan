@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 
@@ -36,7 +37,8 @@ def getLicenseProjects(item_project: dict, path_project: Path, names_file: set[s
 			continue
 		item_license = {**data_base, "tool": "osv-scanner-license", "status": "ready",
 			"command": ["osv-scanner", "scan", "source", "--lockfile", name_lock,
-				"--all-packages", "--no-resolve", "--licenses=", "--format", "json"]}
+				"--all-packages", "--no-resolve", "--licenses=", "--format", "json",
+				"--config", os.devnull]}
 		path_lock = path_project / name_lock
 		if path_lock.is_symlink():
 			item_license.update(status="inconclusive", command=None,
