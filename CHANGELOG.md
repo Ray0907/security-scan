@@ -7,7 +7,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Fixed in Unreleased
+## [1.13.0] - 2026-12-14
+
+### Fixed in 1.13.0
 
 - Scanner output, tool versions, and Git metadata replace invalid UTF-8 bytes instead of
   aborting the run.
@@ -212,7 +214,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Initial release.
 
-[Unreleased]: https://github.com/Ray0907/security-scan/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/Ray0907/security-scan/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/Ray0907/security-scan/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/Ray0907/security-scan/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/Ray0907/security-scan/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/Ray0907/security-scan/compare/v1.9.0...v1.10.0
