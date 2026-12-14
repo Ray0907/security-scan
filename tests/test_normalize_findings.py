@@ -6,6 +6,7 @@ from pathlib import Path
 
 from scripts.normalize_findings import (
 	normalizeEvidence,
+	parseComposer,
 	parseGovulncheck,
 	parsePipAudit,
 	parseSemgrep,
@@ -94,6 +95,38 @@ class NormalizeFindingsTest(NormalizeTestBase):
 						[line for line in lines_expected if not line.startswith("- Generated:")],
 						[line for line in lines_actual if not line.startswith("- Generated:")],
 					)
+
+	def testComposerWithOnlyIgnoredAdvisoriesReportsFindings(self):
+		path_evidence = self.makeEvidence("composer", "clean")
+		path_stdout = next(path_evidence.glob("*/stdout.txt"))
+		path_stdout.write_text(json.dumps({"advisories": [], "abandoned": [],
+			"ignored-advisories": {"example/package": [{
+				"advisoryId": "PKSA-fake-test-only", "severity": "high",
+				"title": "Synthetic advisory", "ignoreReason": "Synthetic reason",
+			}]}}), encoding="utf-8")
+		report = normalizeEvidence(path_evidence)
+		self.assertEqual("findings", report["scanners"][0]["state"])
+		self.assertEqual(["PKSA-fake-test-only"], [item["id"] for item in report["findings"]])
+
+	def testComposerCombinesAdvisoryBucketsWithoutDuplicates(self):
+		advisory = {"advisoryId": "PKSA-fake-test-main", "title": "Main finding"}
+		data = {"advisories": {"example/package": [advisory]},
+			"ignored-advisories": {"example/package": [
+				{**advisory, "title": "Repeated finding"},
+				{"advisoryId": "PKSA-fake-test-extra", "title": "Other finding"},
+			]}}
+		findings = parseComposer(json.dumps(data))
+		self.assertEqual(["PKSA-fake-test-main", "PKSA-fake-test-extra"],
+			[item["id"] for item in findings])
+		self.assertEqual("Main finding", findings[0]["summary"])
+
+	def testComposerToleratesOlderAndUnexpectedIgnoredBuckets(self):
+		data = {"advisories": {"example/package": [{"advisoryId": "PKSA-fake-test-main"}]}}
+		self.assertEqual(["PKSA-fake-test-main"], [item["id"] for item in parseComposer(json.dumps(data))])
+		for ignored in ([], None, [{"advisoryId": "PKSA-fake-test-extra"}]):
+			with self.subTest(ignored=ignored):
+				content = json.dumps({**data, "ignored-advisories": ignored})
+				self.assertEqual(["PKSA-fake-test-main"], [item["id"] for item in parseComposer(content)])
 
 	def testEveryParserHandlesFindingsCleanAndMalformed(self):
 		for tool_name in TOOLS_FIXTURE:

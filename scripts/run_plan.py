@@ -37,6 +37,8 @@ def getGitMetadata(path_root: Path) -> dict:
 				["git", "-C", str(path_root), *arguments_git],
 				capture_output=True,
 				text=True,
+				encoding="utf-8",
+				errors="replace",
 				timeout=30,
 				check=False,
 			)
@@ -69,6 +71,8 @@ def getToolVersion(command_version: list[str]) -> str | None:
 			env=getScanEnvironment(),
 			capture_output=True,
 			text=True,
+			encoding="utf-8",
+			errors="replace",
 			timeout=30,
 			check=False,
 		)
@@ -161,6 +165,8 @@ def executeScan(command_scan: list[str], path_cwd: Path, timeout_seconds: int) -
 			env=getScanEnvironment(),
 			capture_output=True,
 			text=True,
+			encoding="utf-8",
+			errors="replace",
 			timeout=timeout_seconds,
 			check=False,
 		)
@@ -173,7 +179,9 @@ def executeScan(command_scan: list[str], path_cwd: Path, timeout_seconds: int) -
 		}
 	except subprocess.TimeoutExpired as error_timeout:
 		def decodeOutput(value_output):
-			return value_output.decode(errors="replace") if isinstance(value_output, bytes) else value_output
+			if isinstance(value_output, bytes):
+				return value_output.decode(encoding="utf-8", errors="replace")
+			return value_output
 
 		return {
 			"state": "failed",
@@ -304,7 +312,7 @@ def runPlan(
 	items_plan = list(plan_scan["projects"])
 	if semgrep:
 		item_semgrep = buildSemgrepItem()
-		addSuppressionNote(item_semgrep, {path_file.name for path_file in path_root.iterdir()})
+		addSuppressionNote(item_semgrep, {path_file.name for path_file in path_root.iterdir()}, path_root)
 		items_plan.append(item_semgrep)
 
 	records_prepared = prepareAllRecords(

@@ -71,7 +71,8 @@ and including the filesystem root, even above the scan root. Only the directory 
 own global config is trusted, but its descendants and ancestors are still checked. Suppression-file detection retains its existing scan-root/project
 scope. Symlinked or unreadable execution configs are inconclusive; config symlinks are not read.
 OSV license scans do not invoke Yarn or Cargo and are not blocked by these execution guards.
-Composer audits disable plugins and scripts with `--no-plugins --no-scripts`. Version probes run
+Composer audits disable plugins and scripts with `--no-plugins --no-scripts`. Normalization
+includes both `advisories` and `ignored-advisories` in dependency findings. Version probes run
 in `Path.home()`, not the repository cwd or shared temporary directories, because Yarn and Cargo
 read ancestor configs. The home directory and its ancestors are assumed to be user- or root-owned.
 
@@ -85,8 +86,8 @@ values disable `trivy.yaml` and `.trivyignore` loading on Trivy 0.75.0 or later 
 suppression note below is still recorded for older versions. Zizmor runs with `--no-config`, which
 skips every `zizmor.yml`. Inline markers (`trivy:ignore`, `# zizmor: ignore[...]`) still apply.
 
-**Not covered:** pnpm `.pnpmfile.cjs`/configuration, Go cgo directives, Corepack `packageManager`
-URLs, and Bundler configuration are not inspected by this guard. Neither are environment/global
+**Not covered:** pnpm `.pnpmfile.cjs` and other pnpm configuration, Go cgo directives, Corepack
+`packageManager` URLs, and Bundler configuration are not inspected by this guard. Neither are environment/global
 configuration or changes after planning; this guard is not a sandbox.
 
 These suppression files are surfaced as notes and evidence, without blocking scans:
@@ -101,6 +102,14 @@ Existing notes are retained. Notes reach run metadata, normalized scanner entrie
 Markdown **Not Covered** section, even when a scanner is clean or has another reason. A clean
 result with repository suppression configuration may omit findings. Other tools' default
 suppression filenames have not been confirmed from local help and are not detected here.
+
+For npm and pnpm, a project-level `.npmrc` with a default `registry` assignment, or a symlinked
+or unreadable `.npmrc`, adds a warning and lists the file as evidence in the plan. The check is
+case-insensitive and allows quoted keys and inline comments before the equals sign. It does not
+interpret INI sections, so an assignment under a section may warn even if it does not set the
+default registry. Registry-prefixed settings such as `registry-supports-time-field`, scoped
+registries, and auth entries do not trigger the warning. Audits still use their configured
+registry; overriding it could disclose private package names.
 
 Schema v2 always includes one root-level gitleaks record. Planner exclusions do not apply inside
 gitleaks; use `.gitleaksignore` or tool configuration. Zizmor runs offline audits only, and IaC
@@ -197,6 +206,10 @@ scan-evidence/
     ├── stderr.txt
     └── stdout.txt
 ```
+
+Scanner output, tool versions, and Git metadata are decoded as UTF-8 with replacement for bad
+bytes. Redaction checks `sk-` case-sensitively and only outside alphanumeric words; URL
+credential matching stops at double quotes and path separators.
 
 Scanners and version probes inherit the caller's environment with three overrides:
 `COREPACK_ENABLE_NETWORK=0` and `COREPACK_ENV_FILE=0`, so a pnpm or Yarn shim never downloads a

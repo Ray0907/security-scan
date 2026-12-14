@@ -1,6 +1,7 @@
 """Treat repository tool configuration as untrusted scan input."""
 
 import re
+import stat
 from pathlib import Path
 
 
@@ -11,13 +12,35 @@ SUPPRESSION_FILES = {
 }
 
 
-def addSuppressionNote(item_project: dict, names_file: set[str]) -> None:
-	files_config = [name for name in SUPPRESSION_FILES.get(item_project.get("tool"), ())
-		if name in names_file]
-	if not files_config:
-		return
-	note_config = ("repository suppression config present: " + ", ".join(files_config)
-		+ "; results may omit findings")
+def mayOverrideRegistry(path_config: Path) -> bool:
+	try:
+		mode_config = path_config.lstat().st_mode
+	except FileNotFoundError:
+		return False
+	except OSError:
+		return True
+	if not stat.S_ISREG(mode_config):
+		return True
+	try:
+		with path_config.open(encoding="utf-8-sig") as file_config:
+			return any(re.match(r"""\s*(?:["']\s*)?registry(?![\w.-])[^=]*=""",
+				line, re.IGNORECASE) for line in file_config)
+	except (OSError, UnicodeError):
+		return True
+
+
+def addSuppressionNote(item_project: dict, names_file: set[str], path_project: Path) -> None:
+	tool = item_project.get("tool")
+	if tool in ("npm", "pnpm") and mayOverrideRegistry(path_project / ".npmrc"):
+		files_config = [".npmrc"]
+		note_config = ("repository .npmrc sets registry; audit results come from that registry "
+			"and may omit findings")
+	else:
+		files_config = [name for name in SUPPRESSION_FILES.get(tool, ()) if name in names_file]
+		if not files_config:
+			return
+		note_config = ("repository suppression config present: " + ", ".join(files_config)
+			+ "; results may omit findings")
 	item_project["note"] = "; ".join(
 		note for note in (item_project.get("note"), note_config) if note)
 	item_project["evidence"] = sorted(set(item_project.get("evidence", [])) | set(files_config))

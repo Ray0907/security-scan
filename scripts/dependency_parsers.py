@@ -198,9 +198,21 @@ def parseCargoAudit(content: str) -> list[dict]:
 def parseComposer(content: str) -> list[dict]:
 	data = json.loads(content)
 	advisories = data["advisories"]
-	if isinstance(advisories, list):
-		return []
-	return [parseAdvisory("composer", package, advisory) for package, values in advisories.items() for advisory in values]
+	findings = [] if isinstance(advisories, list) else [
+		parseAdvisory("composer", package, advisory)
+		for package, values in advisories.items() for advisory in values
+	]
+	ignored = data.get("ignored-advisories")
+	if isinstance(ignored, dict):
+		fingerprints_seen = {item["fingerprint"] for item in findings}
+		for package, values in ignored.items():
+			for advisory in values:
+				finding = parseAdvisory("composer", package, advisory)
+				fingerprint = finding["fingerprint"]
+				if fingerprint not in fingerprints_seen:
+					findings.append(finding)
+					fingerprints_seen.add(fingerprint)
+	return findings
 
 
 def parseBundlerAudit(content: str) -> list[dict]:

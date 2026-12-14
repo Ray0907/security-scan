@@ -7,6 +7,16 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed in Unreleased
+
+- Scanner output, tool versions, and Git metadata replace invalid UTF-8 bytes instead of
+  aborting the run.
+- Secret redaction preserves paths and package names with embedded `sk-` and no longer
+  mistakes compact JSON fields for URL credentials.
+- Composer advisories are reported even when Composer puts them in its ignored bucket.
+- npm and pnpm plans warn when the project's `.npmrc` sets the default registry or cannot
+  be safely read. The runner does not override the registry.
+
 ## [1.12.0] - 2026-12-01
 
 ### Fixed in 1.12.0

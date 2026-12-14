@@ -21,6 +21,52 @@ class RedactionJsonTest(unittest.TestCase):
 		self.addCleanup(self.temp_dir.cleanup)
 		self.path_root = Path(self.temp_dir.name)
 
+	def testKeyRedactionRequiresLowercaseAndLeftBoundary(self):
+		key = "sk-" + "x" * 20
+		for prefix in ("", '"', "=", ":", " ", "_", "\n"):
+			with self.subTest(prefix=prefix):
+				self.assertEqual((prefix + "[REDACTED]", 1), redactText(prefix + key))
+		for text_value in ("7" + key, "é" + key, key.upper(), "src/task" + "-scheduler-configuration.ts"):
+			with self.subTest(text=text_value):
+				self.assertEqual((text_value, 0), redactText(text_value))
+
+	def testKeyAndUrlRedactionPreserveCompactJson(self):
+		for content in (
+			'{"name":"desk' + '-organizer-utilities-pkg"}',
+			'{"url":"http://localhost:3000/api","pkg":"@scope/name","v":1}',
+			'{"a":"https://example.com","note":"see:x","author":"dev@example.org"}',
+		):
+			with self.subTest(content=content):
+				result, count = redactText(content)
+				self.assertEqual(json.loads(content), json.loads(result))
+				self.assertEqual((content, 0), (result, count))
+
+	def testUrlRedactionStillCoversCredentials(self):
+		for scheme, credentials, destination in (
+			("https", "user:fake", "example.invalid/path"),
+			("postgres", "user:f%40ke", "example.invalid:5432/x"),
+		):
+			with self.subTest(scheme=scheme):
+				self.assertEqual((f"{scheme}://[REDACTED]@{destination}", 1),
+					redactText(f"{scheme}://{credentials}@{destination}"))
+
+	def testUrlRedactionStopsAtQuotesAndSlashes(self):
+		for separator in ('"', "/"):
+			for userinfo in (f"u{separator}ser:fake", f"user:fa{separator}ke"):
+				with self.subTest(separator=separator, userinfo=userinfo):
+					content = f"https://{userinfo}@example.invalid"
+					self.assertEqual((content, 0), redactText(content))
+		for userinfo in ("u'ser:fake", "user:fake'pass"):
+			with self.subTest(userinfo=userinfo):
+				self.assertEqual(("https://[REDACTED]@example.invalid/", 1),
+					redactText(f"https://{userinfo}@example.invalid/"))
+
+	def testKeyAndUrlRedactionOnOneMegabyteNonMatch(self):
+		content = "https://user:" + "x" * (1024 * 1024 - len("https://user:"))
+		time_start = time.monotonic()
+		self.assertEqual((content, 0), redactText(content))
+		self.assertLess(time.monotonic() - time_start, 3.0)
+
 	def saveStdout(self, content, patterns=None, stderr="", tool="semgrep"):
 		path_record = self.path_root / "01-test-root"
 		path_record.mkdir(exist_ok=True)

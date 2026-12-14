@@ -560,7 +560,7 @@ def buildScanPlan(path_root: Path, names_excluded: list[str] | None = None) -> d
 			# from hiding findings.
 			item_project["command"][-1:-1] = ["--config=", "--ignorefile=", "--secret-config="]
 		guardRepositoryCommand(item_project, path_project, path_resolved)
-		addSuppressionNote(item_project, files_by_directory.get(path_project, set()))
+		addSuppressionNote(item_project, files_by_directory.get(path_project, set()), path_project)
 	items_project.sort(key=lambda item_project: (item_project["path"], item_project["kind"]))
 	return {
 		"schema_version": 2,

@@ -1,6 +1,7 @@
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -9,8 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.normalize_findings import normalizeEvidence
-from scripts.run_plan import (getGitMetadata, getScanEnvironment, getToolVersion, parseArguments,
-	runPlan)
+from scripts.run_plan import (executeScan, getGitMetadata, getScanEnvironment, getToolVersion,
+	parseArguments, runPlan)
 from scripts.validate_report import loadSchema, validateDocument
 
 
@@ -67,6 +68,42 @@ class RunPlanTest(unittest.TestCase):
 		path_record = next(path for path in self.path_out.iterdir() if path.is_dir())
 		self.assertNotIn("abcdefghijk", (path_record / "stdout.txt").read_text())
 		self.assertEqual("[REDACTED]", (path_record / "stderr.txt").read_text())
+
+	def testInvalidScannerBytesStillWriteRun(self):
+		for stream in ("stdout", "stderr"):
+			with self.subTest(stream=stream):
+				self.path_out = self.path_root / stream
+				item = self.project()
+				item["command"] = [sys.executable, "-c",
+					f"import sys; sys.{stream}.buffer.write(b'caf\\xe9 ok')"]
+				self.writePlan([item])
+				self.assertEqual(0, runPlan(self.path_plan, self.path_out, quiet=True))
+				self.assertEqual("ran", self.readRun()["records"][0]["state"])
+				self.assertEqual("caf\ufffd ok",
+					next(self.path_out.glob(f"*/{stream}.txt")).read_text(encoding="utf-8"))
+
+	def testInvalidToolVersionBytes(self):
+		command = [sys.executable, "-c", r"import sys; sys.stderr.buffer.write(b'tool \xff1')"]
+		self.assertEqual("tool \ufffd1", getToolVersion(command))
+
+	def testInvalidGitMetadataBytes(self):
+		command = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'head\\xff')"]
+
+		def runPython(_command, **options):
+			return run_subprocess(command, **options)
+
+		run_subprocess = subprocess.run
+		with patch("scripts.run_plan.subprocess.run", side_effect=runPython):
+			self.assertEqual({"commit": "head\ufffd", "branch": "head\ufffd", "dirty": True},
+				getGitMetadata(self.path_root))
+
+	def testTimeoutDecodesPartialInvalidBytes(self):
+		error = subprocess.TimeoutExpired(["scanner"], 1, output=b"caf\xe9 ok", stderr=b"err\xff")
+		with patch("scripts.run_plan.subprocess.run", side_effect=error):
+			result = executeScan(["scanner"], self.path_root, 1)
+		self.assertEqual("failed", result["state"])
+		self.assertEqual("caf\ufffd ok", result["stdout"])
+		self.assertEqual("err\ufffd", result["stderr"])
 
 	@patch("scripts.run_plan.getGitMetadata", return_value={"commit": None, "branch": None, "dirty": None})
 	@patch("scripts.run_plan.shutil.which", return_value=None)
@@ -167,7 +204,7 @@ class RunPlanTest(unittest.TestCase):
 		self.assertEqual("cargo-audit 0.22", getToolVersion(["cargo", "audit", "--version"]))
 		run_mock.assert_called_once_with(
 			["cargo", "audit", "--version"], cwd=Path.home(), env=getScanEnvironment(),
-			capture_output=True, text=True, timeout=30, check=False,
+			capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False,
 		)
 
 	def testScanEnvironmentBlocksDownloadsChosenByTheRepository(self):
